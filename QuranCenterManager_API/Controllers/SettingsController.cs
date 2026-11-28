@@ -3,6 +3,7 @@ using Business_Layer;
 using Data_Access_Layer.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QuranCenterManager_API.Observability;
 using Microsoft.EntityFrameworkCore;
 
 namespace QuranCenterManager_API.Controllers
@@ -17,12 +18,14 @@ namespace QuranCenterManager_API.Controllers
         private readonly SettingsBusinessLayer _business;
         private readonly AuditBusinessLayer _audit;
         private readonly IWebHostEnvironment _env;
+        private readonly RequestMetrics _metrics;
 
-        public SettingsController(SettingsBusinessLayer business, AuditBusinessLayer audit, IWebHostEnvironment env)
+        public SettingsController(SettingsBusinessLayer business, AuditBusinessLayer audit, IWebHostEnvironment env, RequestMetrics metrics)
         {
             _business = business;
             _audit = audit;
             _env = env;
+            _metrics = metrics;
         }
 
         /// <summary>مسؤول المركز: مركزه فقط. مدير النظام: المركز المحدد في centerId.</summary>
@@ -109,7 +112,10 @@ namespace QuranCenterManager_API.Controllers
         [Authorize(Roles = "PlatformAdmin,Admin")]
         public async Task<ActionResult<SystemStatusDTO>> GetSystemStatus()
         {
-            return Ok(await _business.GetSystemStatus(_env.EnvironmentName));
+            var status = await _business.GetSystemStatus(_env.EnvironmentName);
+            // العدّاد يعيش في طبقة الـ API لا في طبقة البيانات، فيُركَّب هنا.
+            status.Requests = _metrics.Snapshot(30);
+            return Ok(status);
         }
     }
 }

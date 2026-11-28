@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using Data_Access_Layer.Data;
 using Data_Access_Layer.DTOs;
@@ -150,6 +151,8 @@ namespace Data_Access_Layer
                 StartedAtUtc = Process.GetCurrentProcess().StartTime.ToUniversalTime()
             };
 
+            ReadHostHealth(status);
+
             try
             {
                 status.DatabaseOk = await _context.Database.CanConnectAsync();
@@ -179,6 +182,28 @@ namespace Data_Access_Layer
                         .FirstOrDefaultAsync();
                 }
                 catch { /* ليست PostgreSQL أو لا صلاحية */ }
+
+                try
+                {
+                    // زمن ذهاب وعودة فعلي إلى القاعدة، لا مجرّد «متصلة».
+                    var watch = Stopwatch.StartNew();
+                    await _context.Database.SqlQueryRaw<int>("SELECT 1 AS \"Value\"").FirstOrDefaultAsync();
+                    watch.Stop();
+                    status.DatabaseLatencyMs = (int)watch.ElapsedMilliseconds;
+                }
+                catch { /* القياس وحده فشل؛ لا يُبطل بقية الحالة */ }
+
+                try
+                {
+                    status.DatabaseConnections = await _context.Database
+                        .SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database()")
+                        .FirstOrDefaultAsync();
+
+                    status.DatabaseMaxConnections = await _context.Database
+                        .SqlQueryRaw<int>("SELECT setting::int AS \"Value\" FROM pg_settings WHERE name = 'max_connections'")
+                        .FirstOrDefaultAsync();
+                }
+                catch { /* ليست PostgreSQL أو لا صلاحية */ }
             }
             catch
             {
@@ -186,6 +211,84 @@ namespace Data_Access_Layer
             }
 
             return status;
+        }
+
+        /// <summary>
+        /// قراءات صحّة الجهاز. داخل Docker يعرض /proc أرقام المضيف لا الحاوية،
+        /// وهذا هو المطلوب للإجابة عن «هل الخادم مضغوط». كل قراءة مستقلة:
+        /// فشل إحداها يترك حقلها null ولا يُسقط البقية.
+        /// </summary>
+        private static void ReadHostHealth(SystemStatusDTO status)
+        {
+            status.ProcessorCount = Environment.ProcessorCount;
+
+            try
+            {
+                status.ApiMemoryBytes = Process.GetCurrentProcess().WorkingSet64;
+            }
+            catch { /* غير متاح */ }
+
+            try
+            {
+                // "0.52 0.58 0.59 1/345 12345" — لينكس فقط
+                if (File.Exists("/proc/loadavg"))
+                {
+                    var parts = File.ReadAllText("/proc/loadavg").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length >= 3)
+                    {
+                        status.LoadAverage1 = ParseDouble(parts[0]);
+                        status.LoadAverage5 = ParseDouble(parts[1]);
+                        status.LoadAverage15 = ParseDouble(parts[2]);
+                    }
+                }
+            }
+            catch { /* غير متاح */ }
+
+            try
+            {
+                // "MemTotal:  16318236 kB" — MemAvailable أدقّ من MemFree لأنها
+                // تحسب ما يمكن استرجاعه من الذاكرة المؤقتة.
+                if (File.Exists("/proc/meminfo"))
+                {
+                    foreach (var line in File.ReadLines("/proc/meminfo"))
+                    {
+                        if (line.StartsWith("MemTotal:", StringComparison.Ordinal))
+                            status.HostMemoryTotalBytes = ParseMemInfoBytes(line);
+                        else if (line.StartsWith("MemAvailable:", StringComparison.Ordinal))
+                            status.HostMemoryAvailableBytes = ParseMemInfoBytes(line);
+
+                        if (status.HostMemoryTotalBytes.HasValue && status.HostMemoryAvailableBytes.HasValue)
+                            break;
+                    }
+                }
+            }
+            catch { /* غير متاح */ }
+
+            try
+            {
+                var root = Path.GetPathRoot(AppContext.BaseDirectory);
+                if (!string.IsNullOrEmpty(root))
+                {
+                    var drive = new DriveInfo(root);
+                    if (drive.IsReady)
+                    {
+                        status.DiskTotalBytes = drive.TotalSize;
+                        status.DiskFreeBytes = drive.AvailableFreeSpace;
+                    }
+                }
+            }
+            catch { /* غير متاح */ }
+        }
+
+        private static double? ParseDouble(string text) =>
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+        private static long? ParseMemInfoBytes(string line)
+        {
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 && long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var kb)
+                ? kb * 1024
+                : null;
         }
     }
 }

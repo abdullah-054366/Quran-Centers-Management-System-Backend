@@ -11,6 +11,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using QuranCenterManager_API.Configuration;
+using QuranCenterManager_API.Observability;
+using System.Diagnostics;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -168,6 +170,9 @@ builder.Services.AddRateLimiter(options =>
 // ProblemDetails: تنسيق موحّد لرسائل الخطأ (RFC 7807)
 builder.Services.AddProblemDetails();
 
+// عدّاد الطلبات: مفرد يعيش في الذاكرة طوال عمر العملية.
+builder.Services.AddSingleton<RequestMetrics>();
+
 // Register controllers
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
@@ -262,6 +267,23 @@ if (app.Configuration.GetValue("ForwardedHeaders:Enabled", false))
     forwardedOptions.KnownProxies.Clear();
     app.UseForwardedHeaders(forwardedOptions);
 }
+
+// قياس كل طلب: يأتي بعد معالج الأخطاء ليرى الحالة النهائية (500 المحوَّلة وغيرها)،
+// وقبل بقية الأنبوب ليشمل الزمن كاملاً.
+var requestMetrics = app.Services.GetRequiredService<RequestMetrics>();
+app.Use(async (context, next) =>
+{
+    var watch = Stopwatch.StartNew();
+    try
+    {
+        await next();
+    }
+    finally
+    {
+        watch.Stop();
+        requestMetrics.Record(context.Response.StatusCode, watch.ElapsedMilliseconds);
+    }
+});
 
 // Swagger: مفعّل دائماً في التطوير، وفي الإنتاج فقط إذا كان Swagger__Enabled=true
 // (في docker-compose.prod.yml). محمي في الإنتاج بكلمة مرور عبر Caddy.
