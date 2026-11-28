@@ -3,6 +3,8 @@ using Data_Access_Layer;
 using Data_Access_Layer.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
 // ✅ NEW (Rate limiting)
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -145,7 +147,26 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             });
     });
+
+    // النسخ الاحتياطي: عملية ثقيلة على قاعدة البيانات — 3 طلبات كل 10 دقائق لكل IP.
+    // المفتاح IP لا معرّف المستخدم، لأن UseRateLimiter يسبق UseAuthentication في الأنبوب.
+    options.AddPolicy("BackupLimiter", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ip,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 3,
+                Window = TimeSpan.FromMinutes(10),
+                QueueLimit = 0
+            });
+    });
 });
+
+// ProblemDetails: تنسيق موحّد لرسائل الخطأ (RFC 7807)
+builder.Services.AddProblemDetails();
 
 // Register controllers
 builder.Services.AddControllers().AddJsonOptions(options =>
@@ -185,6 +206,45 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+// ===============================
+// معالج الأخطاء العام — أوّل شيء في الأنبوب حتى يلتقط كل ما بعده.
+// بدونه: أي استثناء غير ملتقط يخرج 500 فارغاً بلا رسالة ولا سطر في السجل.
+// ===============================
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        var traceId = context.TraceIdentifier;
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
+
+        app.Logger.LogError(
+            error,
+            "Unhandled exception. TraceId={TraceId}, Method={Method}, Path={Path}, UserId={UserId}",
+            traceId,
+            context.Request.Method,
+            context.Request.Path.ToString(),
+            userId);
+
+        if (context.Response.HasStarted)
+            return;
+
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "application/problem+json";
+
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status500InternalServerError,
+            Title = "حدث خطأ غير متوقّع",
+            Detail = "تعذّر إكمال الطلب. حاول مرة أخرى، وإن تكرّر الخطأ أبلغ الدعم بالرقم المرجعي.",
+            Instance = context.Request.Path.ToString()
+        };
+        problem.Extensions["traceId"] = traceId;
+
+        await context.Response.WriteAsJsonAsync(problem);
+    });
+});
 
 // ===============================
 // 4) Middleware Pipeline
