@@ -11,6 +11,8 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ASPNETCORE_URLS: http://+:8080
       HttpsRedirection__Enabled: "false"
+      # نفس تهدئة سجل EF Core محلياً؛ غيّرها إلى Information عند تتبع استعلام.
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
       ConnectionStrings__DefaultConnection: ${DB_CONNECTION:?Set DB_CONNECTION in .env}
       Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET in .env}
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:5173}

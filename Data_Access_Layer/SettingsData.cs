@@ -183,27 +183,7 @@ namespace Data_Access_Layer
                 }
                 catch { /* ليست PostgreSQL أو لا صلاحية */ }
 
-                try
-                {
-                    // زمن ذهاب وعودة فعلي إلى القاعدة، لا مجرّد «متصلة».
-                    var watch = Stopwatch.StartNew();
-                    await _context.Database.SqlQueryRaw<int>("SELECT 1 AS \"Value\"").FirstOrDefaultAsync();
-                    watch.Stop();
-                    status.DatabaseLatencyMs = (int)watch.ElapsedMilliseconds;
-                }
-                catch { /* القياس وحده فشل؛ لا يُبطل بقية الحالة */ }
-
-                try
-                {
-                    status.DatabaseConnections = await _context.Database
-                        .SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database()")
-                        .FirstOrDefaultAsync();
-
-                    status.DatabaseMaxConnections = await _context.Database
-                        .SqlQueryRaw<int>("SELECT setting::int AS \"Value\" FROM pg_settings WHERE name = 'max_connections'")
-                        .FirstOrDefaultAsync();
-                }
-                catch { /* ليست PostgreSQL أو لا صلاحية */ }
+                await ReadDatabaseHealthAsync(status);
             }
             catch
             {
@@ -211,6 +191,58 @@ namespace Data_Access_Layer
             }
 
             return status;
+        }
+
+        /// <summary>
+        /// صحّة النظام وحدها: قراءات الجهاز وقياسان خفيفان على القاعدة، بلا أي COUNT.
+        /// تُستدعى دورياً من لوحة الرئيسية، فثمنها يجب أن يبقى شبه معدوم مهما كبرت الجداول.
+        /// </summary>
+        public async Task<SystemStatusDTO> GetSystemHealth()
+        {
+            var status = new SystemStatusDTO
+            {
+                ServerTimeUtc = DateTime.UtcNow,
+                StartedAtUtc = Process.GetCurrentProcess().StartTime.ToUniversalTime()
+            };
+
+            ReadHostHealth(status);
+
+            try
+            {
+                status.DatabaseOk = await _context.Database.CanConnectAsync();
+                if (status.DatabaseOk) await ReadDatabaseHealthAsync(status);
+            }
+            catch
+            {
+                status.DatabaseOk = false;
+            }
+
+            return status;
+        }
+
+        /// <summary>زمن الاستجابة وعدد الاتصالات؛ استعلامات ثابتة الكلفة لا تمسح جدولاً.</summary>
+        private async Task ReadDatabaseHealthAsync(SystemStatusDTO status)
+        {
+            try
+            {
+                var watch = Stopwatch.StartNew();
+                await _context.Database.SqlQueryRaw<int>("SELECT 1 AS \"Value\"").FirstOrDefaultAsync();
+                watch.Stop();
+                status.DatabaseLatencyMs = (int)watch.ElapsedMilliseconds;
+            }
+            catch { /* القياس وحده فشل؛ لا يُبطل بقية الحالة */ }
+
+            try
+            {
+                status.DatabaseConnections = await _context.Database
+                    .SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database()")
+                    .FirstOrDefaultAsync();
+
+                status.DatabaseMaxConnections = await _context.Database
+                    .SqlQueryRaw<int>("SELECT setting::int AS \"Value\" FROM pg_settings WHERE name = 'max_connections'")
+                    .FirstOrDefaultAsync();
+            }
+            catch { /* ليست PostgreSQL أو لا صلاحية */ }
         }
 
         /// <summary>

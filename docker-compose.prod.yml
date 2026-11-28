@@ -18,6 +18,9 @@ services:
       HttpsRedirection__Enabled: "false"
       ForwardedHeaders__Enabled: "true"
       Swagger__Enabled: "true"
+      # EF Core يسجّل كل استعلام عند Information فيغرق السجل ويخفي ما يهم.
+      # Warning يُبقي الاستعلامات الفاشلة وحدها.
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=halaqa_db;Username=halaqa_admin;Password=${DB_PASSWORD:?Set DB_PASSWORD in .env}
       Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET in .env}
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:?Set FRONTEND_ORIGIN in .env}

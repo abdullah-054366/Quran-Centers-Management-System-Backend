@@ -79,5 +79,7 @@ namespace Business_Layer
         public Task<CenterDTO?> RegenerateCode(int centerId) => _centers.RegenerateCenterCode(centerId);
 
         public Task<SystemStatusDTO> GetSystemStatus(string env) => _data.GetSystemStatus(env);
+
+        public Task<SystemStatusDTO> GetSystemHealth() => _data.GetSystemHealth();
     }
 }

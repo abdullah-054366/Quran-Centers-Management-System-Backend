@@ -117,5 +117,19 @@ namespace QuranCenterManager_API.Controllers
             status.Requests = _metrics.Snapshot(30);
             return Ok(status);
         }
+
+        /// <summary>
+        /// صحّة النظام فقط — بلا عدّادات الجداول. مخصّصة للاستدعاء الدوري من اللوحة،
+        /// فلا تُنفّذ أي COUNT يمسح جدولاً مهما كبرت البيانات.
+        /// </summary>
+        [HttpGet("health")]
+        [Authorize(Roles = "PlatformAdmin,Admin")]
+        public async Task<ActionResult<SystemStatusDTO>> GetSystemHealth()
+        {
+            var status = await _business.GetSystemHealth();
+            status.Environment = _env.EnvironmentName;
+            status.Requests = _metrics.Snapshot(30);
+            return Ok(status);
+        }
     }
 }
