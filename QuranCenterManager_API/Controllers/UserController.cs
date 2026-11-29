@@ -12,6 +12,8 @@ namespace QuranCenterManager_API.Controllers;
 public class UserController : ControllerBase
 {
     private const string AdminRoles = "PlatformAdmin,Admin";
+    /// <summary>إعادة تعيين كلمة المرور: مسؤول المركز داخل مركزه فقط.</summary>
+    private const string PasswordResetRoles = "PlatformAdmin,Admin,CenterAdmin";
 
     private readonly UserBusinessLayer _business;
     private readonly AuditBusinessLayer _audit;
@@ -27,6 +29,14 @@ public class UserController : ControllerBase
     // حسابات PlatformAdmin لا يغيّرها إلا PlatformAdmin، منعاً لتصعيد الصلاحيات.
     private bool CanTouchRole(string? roleName)
         => !string.Equals(roleName, "PlatformAdmin", StringComparison.Ordinal) || IsPlatformAdmin;
+
+    private bool IsCenterAdmin => User.IsInRole("CenterAdmin") && !IsPlatformAdmin && !User.IsInRole("Admin");
+
+    /// <summary>
+    /// مركز المستخدم الحالي من مطالبات التوكن، أو null إن لم يكن له مركز.
+    /// </summary>
+    private int? CurrentCenterId =>
+        int.TryParse(User.FindFirst("centerId")?.Value, out var centerId) && centerId > 0 ? centerId : null;
 
     private static string FullName(string first, string last) => $"{first} {last}".Trim();
 
@@ -140,7 +150,7 @@ public class UserController : ControllerBase
     }
 
     [HttpPut("{userId:int}/password")]
-    [Authorize(Roles = AdminRoles)]
+    [Authorize(Roles = PasswordResetRoles)]
     public async Task<IActionResult> ResetPassword(int userId, [FromBody] ResetPasswordRequest request)
     {
         if (userId < 1)
@@ -156,6 +166,18 @@ public class UserController : ControllerBase
         var targetRole = await _business.GetUserRoleName(userId);
         if (!CanTouchRole(targetRole))
             return Forbid();
+
+        // مسؤول المركز داخل مركزه فقط، ولا يمسّ مسؤولاً آخر. بدون هذا الفحص
+        // يعيد أيّ مسؤول مركز تعيين كلمة مرور أيّ حساب في المنصّة.
+        if (IsCenterAdmin)
+        {
+            var scope = CurrentCenterId;
+            if (scope is null || target.CenterId != scope)
+                return Forbid();
+
+            if (string.Equals(targetRole, "CenterAdmin", StringComparison.Ordinal) && target.UserId != this.GetUserId())
+                return Forbid();
+        }
 
         var updated = await _business.UpdatePassword(userId, request.NewPassword);
         if (!updated)
