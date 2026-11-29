@@ -142,6 +142,42 @@ namespace Data_Access_Layer
             return true;
         }
 
+        // ───────── إعدادات المنصّة ─────────
+
+        private static readonly string[] Calendars = ["gregorian", "hijri"];
+
+        public async Task<PlatformSettingsDTO> GetPlatformSettings()
+        {
+            var calendar = await _context.PlatformSettings.AsNoTracking()
+                .Where(setting => setting.PlatformSettingId == 1)
+                .Select(setting => setting.Calendar)
+                .FirstOrDefaultAsync();
+
+            return new PlatformSettingsDTO
+            {
+                Calendar = Calendars.Contains(calendar) ? calendar! : "gregorian"
+            };
+        }
+
+        public async Task<PlatformSettingsDTO> UpdatePlatformSettings(PlatformSettingsDTO input)
+        {
+            var calendar = Calendars.Contains(input.Calendar) ? input.Calendar : "gregorian";
+
+            var row = await _context.PlatformSettings.FirstOrDefaultAsync(s => s.PlatformSettingId == 1);
+            if (row is null)
+            {
+                row = new Models.PlatformSetting { PlatformSettingId = 1 };
+                _context.PlatformSettings.Add(row);
+            }
+
+            row.Calendar = calendar;
+            // العمود timestamp بلا منطقة، وNpgsql يرفض Kind=Utc عليه.
+            row.UpdatedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
+            await _context.SaveChangesAsync();
+
+            return new PlatformSettingsDTO { Calendar = calendar };
+        }
+
         // ───────── حالة النظام ─────────
         public async Task<SystemStatusDTO> GetSystemStatus(string environmentName)
         {

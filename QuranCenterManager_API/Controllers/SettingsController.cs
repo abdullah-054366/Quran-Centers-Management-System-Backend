@@ -108,6 +108,27 @@ namespace QuranCenterManager_API.Controllers
             }
         }
 
+        /// <summary>
+        /// إعدادات المنصّة: يقرؤها كل مسجَّل (التقويم يلزم لعرض التواريخ عنده)،
+        /// ويضبطها مدير المنصّة وحده فتسري على كل المراكز.
+        /// </summary>
+        [HttpGet("platform")]
+        public async Task<ActionResult<PlatformSettingsDTO>> GetPlatformSettings()
+        {
+            return Ok(await _business.GetPlatformSettings());
+        }
+
+        [HttpPut("platform")]
+        [Authorize(Roles = "PlatformAdmin,Admin")]
+        public async Task<ActionResult<PlatformSettingsDTO>> UpdatePlatformSettings([FromBody] PlatformSettingsDTO input)
+        {
+            if (input is null) return BadRequest("لا توجد بيانات.");
+
+            var saved = await _business.UpdatePlatformSettings(input);
+            await this.LogAuditAsync(_audit, "platform.settings", "Platform", 1, null, $"التقويم: {saved.Calendar}");
+            return Ok(saved);
+        }
+
         [HttpGet("system")]
         [Authorize(Roles = "PlatformAdmin,Admin")]
         public async Task<ActionResult<SystemStatusDTO>> GetSystemStatus()

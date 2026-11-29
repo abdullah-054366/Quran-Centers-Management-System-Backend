@@ -116,3 +116,10 @@ public sealed class RequestMetricsSnapshot
     public int? AverageLatencyMs { get; set; }
     public List<RequestMinutePoint> PerMinute { get; set; } = new();
 }
+
+/// <summary>إعدادات المنصّة التي يضبطها مديرها وتسري على كل المراكز.</summary>
+public sealed class PlatformSettingsDTO
+{
+    /// <summary>"gregorian" أو "hijri".</summary>
+    public string Calendar { get; set; } = "gregorian";
+}

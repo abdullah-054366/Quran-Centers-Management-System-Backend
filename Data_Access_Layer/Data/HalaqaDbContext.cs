@@ -28,6 +28,8 @@ public partial class HalaqaDbContext : DbContext
 
     public virtual DbSet<MemorizationPlan> MemorizationPlans { get; set; }
 
+    public virtual DbSet<PlatformSetting> PlatformSettings { get; set; }
+
     public virtual DbSet<Role> Roles { get; set; }
 
     public virtual DbSet<Student> Students { get; set; }
@@ -237,6 +239,14 @@ public partial class HalaqaDbContext : DbContext
                 .HasForeignKey(d => d.CreatedByUserId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("MemorizationPlans_CreatedByUserId_fkey");
+        });
+
+        modelBuilder.Entity<PlatformSetting>(entity =>
+        {
+            entity.HasKey(e => e.PlatformSettingId).HasName("PlatformSettings_pkey");
+            // المفتاح يُضبط يدوياً على 1: صف واحد لا متتالية.
+            entity.Property(e => e.PlatformSettingId).ValueGeneratedNever();
+            entity.Property(e => e.Calendar).HasMaxLength(20).HasDefaultValue("gregorian");
         });
 
         modelBuilder.Entity<Role>(entity =>

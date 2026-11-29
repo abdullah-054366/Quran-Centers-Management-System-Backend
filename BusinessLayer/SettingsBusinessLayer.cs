@@ -81,5 +81,10 @@ namespace Business_Layer
         public Task<SystemStatusDTO> GetSystemStatus(string env) => _data.GetSystemStatus(env);
 
         public Task<SystemStatusDTO> GetSystemHealth() => _data.GetSystemHealth();
+
+        public Task<PlatformSettingsDTO> GetPlatformSettings() => _data.GetPlatformSettings();
+
+        public Task<PlatformSettingsDTO> UpdatePlatformSettings(PlatformSettingsDTO input)
+            => _data.UpdatePlatformSettings(input);
     }
 }
