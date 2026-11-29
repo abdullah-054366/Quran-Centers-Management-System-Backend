@@ -53,6 +53,8 @@ public sealed class CenterSettingsUpdateDTO
     public string? DefaultEndTime { get; set; }
     public int LateAfterMinutes { get; set; }
     public bool ExcusedCountsAsAttended { get; set; }
+    /// <summary>عرض لوحة أفضل خمسة طلاب.</summary>
+    public bool LeaderboardEnabled { get; set; } = true;
 }
 
 public sealed class SystemStatusDTO
