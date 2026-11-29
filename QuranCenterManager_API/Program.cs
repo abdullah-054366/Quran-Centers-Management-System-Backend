@@ -63,6 +63,9 @@ builder.Services.AddScoped<AuditBusinessLayer>();
 builder.Services.AddScoped<HalaqaData>();
 builder.Services.AddScoped<HalaqaBusinessLayer>();
 
+builder.Services.AddScoped<LeaderboardData>();
+builder.Services.AddScoped<LeaderboardBusinessLayer>();
+
 
 
 

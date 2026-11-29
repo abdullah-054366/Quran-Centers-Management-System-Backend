@@ -14,5 +14,7 @@ public partial class CenterSetting
     public string DefaultEndTime { get; set; } = "18:00";
     public int LateAfterMinutes { get; set; } = 10;
     public bool ExcusedCountsAsAttended { get; set; }
+    /// <summary>عرض لوحة أفضل خمسة طلاب في شاشات المركز.</summary>
+    public bool LeaderboardEnabled { get; set; } = true;
     public DateTime UpdatedAt { get; set; }
 }

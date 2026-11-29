@@ -12,6 +12,11 @@ namespace Business_Layer
             _studentData = studentData;
         }
 
+        public Task<StudentCreateResult> CreateStudent(StudentWriteDTO input, int? centerId, int? teacherId)
+        {
+            return _studentData.CreateStudent(input, centerId, teacherId);
+        }
+
         public async Task<List<StudentDTO>> GetAllStudents(int? centerId = null, int? teacherId = null)
         {
             return await _studentData.GetAllStudents(centerId, teacherId);

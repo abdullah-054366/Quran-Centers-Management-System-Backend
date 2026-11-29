@@ -99,7 +99,8 @@ namespace Data_Access_Layer
                 DefaultStartTime = s.DefaultStartTime,
                 DefaultEndTime = s.DefaultEndTime,
                 LateAfterMinutes = s.LateAfterMinutes,
-                ExcusedCountsAsAttended = s.ExcusedCountsAsAttended
+                ExcusedCountsAsAttended = s.ExcusedCountsAsAttended,
+                LeaderboardEnabled = s.LeaderboardEnabled
             };
         }
 
@@ -125,6 +126,7 @@ namespace Data_Access_Layer
             s.DefaultEndTime = input.DefaultEndTime ?? s.DefaultEndTime;
             s.LateAfterMinutes = input.LateAfterMinutes;
             s.ExcusedCountsAsAttended = input.ExcusedCountsAsAttended;
+            s.LeaderboardEnabled = input.LeaderboardEnabled;
             s.UpdatedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
 
             await _context.SaveChangesAsync();

@@ -39,6 +39,8 @@ public sealed class CenterSettingsDTO
     public string DefaultEndTime { get; set; } = "18:00";
     public int LateAfterMinutes { get; set; } = 10;
     public bool ExcusedCountsAsAttended { get; set; }
+    /// <summary>عرض لوحة أفضل خمسة طلاب.</summary>
+    public bool LeaderboardEnabled { get; set; } = true;
 }
 
 public sealed class CenterSettingsUpdateDTO

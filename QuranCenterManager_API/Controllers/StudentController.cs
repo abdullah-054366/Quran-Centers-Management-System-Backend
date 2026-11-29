@@ -1,4 +1,5 @@
 ﻿using Business_Layer;
+using Data_Access_Layer.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -12,9 +13,12 @@ namespace QuranCenterManager_API.Controllers
     {
 
         private readonly StudentBusinessLayer _business;
-        public StudentController(StudentBusinessLayer business)
+        private readonly AuditBusinessLayer _audit;
+
+        public StudentController(StudentBusinessLayer business, AuditBusinessLayer audit)
         {
             _business = business;
+            _audit = audit;
         }
         // GET: StudentController
 
@@ -56,6 +60,44 @@ namespace QuranCenterManager_API.Controllers
         }
 
 
+
+        /// <summary>
+        /// إضافة طالب: المعلّم في حلقته ومسؤول المركز في مركزه.
+        /// مدير المنصّة خارج القائمة عمداً — بيانات الطلاب ملك المركز لا المنصّة.
+        /// </summary>
+        [HttpPost(Name = "CreateStudent")]
+        [Authorize(Roles = "CenterAdmin,Teacher")]
+        public async Task<ActionResult<StudentDTO>> CreateStudent([FromBody] StudentWriteDTO input)
+        {
+            if (input is null)
+                return BadRequest("لا توجد بيانات.");
+
+            if (string.IsNullOrWhiteSpace(input.FirstName))
+                return BadRequest("اسم الطالب مطلوب.");
+
+            if (string.IsNullOrWhiteSpace(input.Email))
+                return BadRequest("البريد الإلكتروني مطلوب.");
+
+            if (string.IsNullOrWhiteSpace(input.Password) || input.Password.Length < 8)
+                return BadRequest("كلمة المرور لا تقل عن 8 أحرف.");
+
+            if (input.HalaqaId < 1)
+                return BadRequest("اختر الحلقة.");
+
+            if (!TryGetStudentScope(out var centerId, out var teacherId, out _))
+                return Forbid();
+
+            var result = await _business.CreateStudent(input, centerId, teacherId);
+
+            if (result.Student is null)
+                return BadRequest(result.Error ?? "تعذّر إنشاء الطالب.");
+
+            await this.LogAuditAsync(_audit, "student.create", "Student", result.Student.StudentId,
+                $"{result.Student.FirstName} {result.Student.LastName}".Trim(),
+                $"الحلقة: {input.HalaqaId}");
+
+            return CreatedAtRoute("GetStudentById", new { id = result.Student.StudentId }, result.Student);
+        }
 
         private bool TryGetStudentScope(out int? centerId, out int? teacherId, out int? studentId)
         {

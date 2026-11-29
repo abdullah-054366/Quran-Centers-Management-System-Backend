@@ -14,6 +14,84 @@ namespace Data_Access_Layer
             _context = context;
         }
 
+        /// <summary>
+        /// ينشئ حساب طالب وسجلّه وعضويته في الحلقة داخل معاملة واحدة.
+        /// النطاق يُفرض هنا لا في المتحكّم: المعلّم في حلقته، ومسؤول المركز في مركزه.
+        /// </summary>
+        public async Task<StudentCreateResult> CreateStudent(StudentWriteDTO input, int? centerId, int? teacherId)
+        {
+            var email = input.Email.Trim().ToLowerInvariant();
+
+            var halaqa = await _context.Halaqats.AsNoTracking()
+                .FirstOrDefaultAsync(h => h.HalaqaId == input.HalaqaId);
+
+            if (halaqa is null)
+                return StudentCreateResult.Fail("الحلقة غير موجودة.");
+
+            // لا نكشف للمعلّم وجود حلقة خارج نطاقه: نفس الرسالة في الحالتين.
+            if (teacherId.HasValue && halaqa.TeacherId != teacherId.Value)
+                return StudentCreateResult.Fail("الحلقة غير موجودة.");
+
+            if (centerId.HasValue && halaqa.CenterId != centerId.Value)
+                return StudentCreateResult.Fail("الحلقة غير موجودة.");
+
+            if (!halaqa.IsActive)
+                return StudentCreateResult.Fail("الحلقة موقوفة، فعّلها قبل إضافة طلاب إليها.");
+
+            if (await _context.Users.AnyAsync(u => u.Email == email))
+                return StudentCreateResult.Fail("البريد الإلكتروني مستخدم في حساب آخر.");
+
+            var roleId = await _context.Roles
+                .Where(role => role.RoleName.ToLower() == "student")
+                .Select(role => (int?)role.RoleId)
+                .FirstOrDefaultAsync();
+
+            if (!roleId.HasValue)
+                return StudentCreateResult.Fail("دور الطالب غير معرّف في النظام.");
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            var user = new Models.User
+            {
+                RoleId = roleId.Value,
+                CenterId = halaqa.CenterId,
+                FirstName = input.FirstName.Trim(),
+                LastName = input.LastName.Trim(),
+                Email = email,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(input.Password),
+                PhoneNumber = string.IsNullOrWhiteSpace(input.PhoneNumber) ? null : input.PhoneNumber.Trim(),
+                IsActive = input.IsActive
+            };
+
+            var student = new Models.Student
+            {
+                User = user,
+                CenterId = halaqa.CenterId,
+                IsActive = input.IsActive,
+                JoinedAt = today
+            };
+
+            _context.Students.Add(student);
+            await _context.SaveChangesAsync();
+
+            _context.HalaqaStudents.Add(new Models.HalaqaStudent
+            {
+                CenterId = halaqa.CenterId,
+                HalaqaId = halaqa.HalaqaId,
+                StudentId = student.StudentId,
+                StartDate = today
+            });
+            await _context.SaveChangesAsync();
+
+            await transaction.CommitAsync();
+
+            return StudentCreateResult.Ok(new StudentDTO(
+                student.StudentId, user.UserId, user.FirstName, user.LastName,
+                user.Email, user.PhoneNumber, student.IsActive, student.JoinedAt));
+        }
+
         public async Task<List<StudentDTO>> GetAllStudents(int? centerId = null, int? teacherId = null)
         {
             return await (from s in _context.Students.AsNoTracking()
