@@ -89,6 +89,10 @@ namespace Data_Access_Layer
 
         private const int StudentLockNamespace = 7301;
 
+        // حالات الحضور: 1 حاضر، 2 غائب، 3 متأخر، 4 مستأذن.
+        private const short AbsentStatus = 2;
+        private const short ExcusedStatus = 4;
+
         // عدد الجلسات = جلسات SessionId المختلفة + كل سجل قديم بلا SessionId (يُحسب جلسة مستقلة).
         private static int CountSessions(IEnumerable<Guid?> sessionIds)
         {
@@ -146,6 +150,39 @@ namespace Data_Access_Layer
             };
         }
 
+        /// <summary>
+        /// يُرجع رسالة إن كان أحد الطلاب غائباً أو مستأذناً في تاريخ تسجيله، وإلا null.
+        /// </summary>
+        private async Task<string?> FindAbsentConflictAsync(List<MemorizationRecordWriteDTO> records)
+        {
+            var pairs = records
+                .Select(record => new { record.StudentId, record.RecordDate })
+                .Distinct()
+                .ToList();
+
+            if (pairs.Count == 0) return null;
+
+            var studentIds = pairs.Select(pair => pair.StudentId).Distinct().ToList();
+            var dates = pairs.Select(pair => pair.RecordDate).Distinct().ToList();
+
+            var absences = await _context.Attendances.AsNoTracking()
+                .Where(record => studentIds.Contains(record.StudentId)
+                    && dates.Contains(record.AttendanceDate)
+                    && (record.Status == AbsentStatus || record.Status == ExcusedStatus))
+                .Select(record => new { record.StudentId, record.AttendanceDate, record.Status })
+                .ToListAsync();
+
+            if (absences.Count == 0) return null;
+
+            var hit = absences.FirstOrDefault(absence =>
+                pairs.Any(pair => pair.StudentId == absence.StudentId && pair.RecordDate == absence.AttendanceDate));
+
+            if (hit is null) return null;
+
+            var state = hit.Status == ExcusedStatus ? "مستأذن" : "غائب";
+            return $"الطالب مسجَّل {state} في {hit.AttendanceDate:yyyy-MM-dd}، فلا يمكن تسجيل حفظ أو مراجعة له. صحّح الحضور أولاً إن كان حاضراً.";
+        }
+
         public async Task<MemorizationSaveResult> SaveMemorizationRecords(
             List<MemorizationRecordWriteDTO> records,
             int teacherId,
@@ -173,6 +210,19 @@ namespace Data_Access_Layer
 
             if (studentIds.Any(studentId => !allowedStudentIds.Contains(studentId)))
                 return notAllowed;
+
+            // طالب سُجِّل غائباً أو مستأذناً في ذلك اليوم لم يكن حاضراً ليُسمّع:
+            // التسجيل له خطأ إدخال غالباً (اختيار اسم قريب من اسم آخر).
+            // الغياب غير المسجَّل أصلاً لا يمنع، فلا نُلزم المعلّم بالحضور أولاً.
+            var blocked = await FindAbsentConflictAsync(records);
+            if (blocked is not null)
+            {
+                return new MemorizationSaveResult
+                {
+                    Status = MemorizationSaveStatus.NotAllowed,
+                    Message = blocked
+                };
+            }
 
             await using var transaction = await _context.Database.BeginTransactionAsync();
 

@@ -39,17 +39,19 @@ namespace Business_Layer
             return await _attendanceData.GetStudentsByHalaqaAsync(halaqaId, centerId, teacherId);
         }
 
-        public async Task<bool> SaveAttendancesAsync(
+        public async Task<AttendanceSaveStatus> SaveAttendancesAsync(
             List<AttendanceDTO> attendances,
             int? centerScope = null,
             int? teacherId = null,
-            int? recorderUserId = null)
+            int? recorderUserId = null,
+            string? offDayReason = null)
         {
             return await _attendanceData.SaveAttendancesAsync(
                 attendances,
                 centerScope,
                 teacherId,
-                recorderUserId);
+                recorderUserId,
+                offDayReason);
         }
     }
 }

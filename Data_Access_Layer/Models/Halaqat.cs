@@ -15,6 +15,9 @@ public partial class Halaqat
 
     public string? Description { get; set; }
 
+    /// <summary>أيام انعقاد الحلقة: أرقام 0=الأحد ... 6=السبت مفصولة بفاصلة.</summary>
+    public string Days { get; set; } = "0,1,2,3,4";
+
     public bool IsActive { get; set; }
 
     public DateTime CreatedAt { get; set; }

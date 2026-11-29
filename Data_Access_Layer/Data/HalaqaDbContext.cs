@@ -156,6 +156,7 @@ public partial class HalaqaDbContext : DbContext
                 .HasColumnType("timestamp without time zone");
             entity.Property(e => e.Description).HasMaxLength(500);
             entity.Property(e => e.HalaqaName).HasMaxLength(150);
+            entity.Property(e => e.Days).HasMaxLength(20).HasDefaultValue("0,1,2,3,4");
             entity.Property(e => e.IsActive).HasDefaultValue(true);
 
             entity.HasOne(d => d.Center).WithMany(p => p.Halaqats)

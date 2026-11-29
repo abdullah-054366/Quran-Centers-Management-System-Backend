@@ -106,9 +106,22 @@ namespace Data_Access_Layer
                                       && halaqa.IsActive
                                       && halaqa.TeacherId == teacherId.Value)))
                           orderby u.FirstName
+                          // الحلقة الحالية إن وُجدت: الاسم لعرضه، والأيام لتهيئة الخطّة.
+                          let membership = _context.HalaqaStudents.AsNoTracking()
+                              .Where(link => link.StudentId == s.StudentId && link.EndDate == null)
+                              .OrderByDescending(link => link.StartDate)
+                              .FirstOrDefault()
+                          let halaqa = membership == null
+                              ? null
+                              : _context.Halaqats.AsNoTracking().FirstOrDefault(h => h.HalaqaId == membership.HalaqaId)
                           select new StudentDTO(
                               s.StudentId, s.UserId, u.FirstName, u.LastName,
-                              u.Email, u.PhoneNumber, s.IsActive, s.JoinedAt))
+                              u.Email, u.PhoneNumber, s.IsActive, s.JoinedAt)
+                          {
+                              HalaqaId = halaqa == null ? null : halaqa.HalaqaId,
+                              HalaqaName = halaqa == null ? null : halaqa.HalaqaName,
+                              HalaqaDays = halaqa == null ? null : halaqa.Days
+                          })
                          .ToListAsync();
         }
 

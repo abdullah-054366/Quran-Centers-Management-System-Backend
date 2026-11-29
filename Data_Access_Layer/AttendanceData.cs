@@ -94,7 +94,8 @@ namespace Data_Access_Layer
                     HalaqaId = halaqa.HalaqaId,
                     HalaqaName = halaqa.HalaqaName,
                     CenterId = center.CenterId,
-                    CenterName = center.CenterName
+                    CenterName = center.CenterName,
+                    Days = halaqa.Days
                 }
             ).ToListAsync();
         }
@@ -131,14 +132,18 @@ namespace Data_Access_Layer
             ).ToListAsync();
         }
 
-        public async Task<bool> SaveAttendancesAsync(
+        public async Task<AttendanceSaveStatus> SaveAttendancesAsync(
             List<AttendanceDTO> inputs,
             int? centerScope = null,
             int? teacherId = null,
-            int? recorderUserId = null)
+            int? recorderUserId = null,
+            string? offDayReason = null)
         {
             if (!recorderUserId.HasValue || recorderUserId.Value < 1)
-                return false;
+                return AttendanceSaveStatus.OutOfScope;
+
+            // سبب مكتوب يفتح الباب ليوم ليس من أيام الحلقة (جلسة تعويضية مثلاً).
+            var hasReason = !string.IsNullOrWhiteSpace(offDayReason) && offDayReason.Trim().Length >= 3;
 
             foreach (var group in inputs.GroupBy(input => new { input.HalaqaId, input.CenterId }))
             {
@@ -155,8 +160,15 @@ namespace Data_Access_Layer
                 if (teacherId.HasValue)
                     halaqaQuery = halaqaQuery.Where(halaqa => halaqa.TeacherId == teacherId.Value);
 
-                if (!await halaqaQuery.AnyAsync())
-                    return false;
+                var halaqaDays = await halaqaQuery.Select(halaqa => halaqa.Days).FirstOrDefaultAsync();
+                if (halaqaDays is null)
+                    return AttendanceSaveStatus.OutOfScope;
+
+                // يوم ليس من أيام الحلقة = إجازة. بدون هذا يُسجَّل غياب يوم جمعة
+                // فيُحسب على الطالب ظلماً. ويُسمح به بسبب مكتوب لا بضغطة.
+                var days = ParseDays(halaqaDays);
+                if (group.Any(input => !days.Contains((int)input.AttendanceDate.DayOfWeek)) && !hasReason)
+                    return AttendanceSaveStatus.OffDayNeedsReason;
 
                 var requestedStudentIds = group.Select(input => input.StudentId).Distinct().ToList();
                 var enrolledStudentIds = await _context.HalaqaStudents
@@ -169,7 +181,7 @@ namespace Data_Access_Layer
                     .ToListAsync();
 
                 if (enrolledStudentIds.Count != requestedStudentIds.Count)
-                    return false;
+                    return AttendanceSaveStatus.OutOfScope;
             }
 
             foreach (var input in inputs)
@@ -217,7 +229,7 @@ namespace Data_Access_Layer
             }
 
             await _context.SaveChangesAsync();
-            return true;
+            return AttendanceSaveStatus.Saved;
         }
         public async Task<bool> AddAttendanceAsync(AttendanceDTO input)
         {
@@ -262,6 +274,17 @@ namespace Data_Access_Layer
             return true;
         }
 
+
+
+        /// <summary>أرقام أيام الأسبوع من صيغة "0,1,2,3,4".</summary>
+        private static HashSet<int> ParseDays(string days)
+        {
+            return days
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(part => int.TryParse(part, out var day) ? day : -1)
+                .Where(day => day >= 0 && day <= 6)
+                .ToHashSet();
+        }
 
     }
 }

@@ -14,13 +14,16 @@ namespace QuranCenterManager_API.Controllers
     {
         private readonly AttendanceBusinessLayer _attendanceBusinessLayer;
         private readonly ILogger<AttendanceController> _logger;
+        private readonly AuditBusinessLayer _audit;
 
         public AttendanceController(
             AttendanceBusinessLayer attendanceBusinessLayer,
-            ILogger<AttendanceController> logger)
+            ILogger<AttendanceController> logger,
+            AuditBusinessLayer audit)
         {
             _attendanceBusinessLayer = attendanceBusinessLayer;
             _logger = logger;
+            _audit = audit;
         }
 
         [HttpGet("All", Name = "GetAllAttendances")]
@@ -99,7 +102,9 @@ namespace QuranCenterManager_API.Controllers
 
         [HttpPost("Bulk", Name = "SaveAttendanceBulk")]
         [Authorize(Roles = "PlatformAdmin,Admin,CenterAdmin,Teacher")]
-        public async Task<IActionResult> SaveAttendanceBulk([FromBody] List<AttendanceDTO>? attendances)
+        public async Task<IActionResult> SaveAttendanceBulk(
+            [FromBody] List<AttendanceDTO>? attendances,
+            [FromQuery] string? offDayReason = null)
         {
             if (!TryGetAttendanceScope(out var centerId, out var teacherId, out _, out var userId))
                 return Forbid();
@@ -137,14 +142,26 @@ namespace QuranCenterManager_API.Controllers
 
             try
             {
-                var saved = await _attendanceBusinessLayer.SaveAttendancesAsync(
+                var status = await _attendanceBusinessLayer.SaveAttendancesAsync(
                     attendances,
                     centerId,
                     teacherId,
-                    userId);
+                    userId,
+                    offDayReason);
 
-                if (!saved)
+                if (status == AttendanceSaveStatus.OffDayNeedsReason)
+                    return BadRequest("هذا اليوم ليس من أيام الحلقة. للتسجيل الاستثنائي أرسل سبباً مختصراً.");
+
+                if (status != AttendanceSaveStatus.Saved)
                     return BadRequest("إحدى الحلقات أو عضويات الطلاب لا تتبع نطاق حسابك.");
+
+                // التسجيل خارج أيام الحلقة حدث يستحق أثراً: من سجّله ولماذا ومتى.
+                if (!string.IsNullOrWhiteSpace(offDayReason))
+                {
+                    var first = attendances[0];
+                    await this.LogAuditAsync(_audit, "attendance.offDay", "Halaqa", first.HalaqaId, null,
+                        $"تاريخ: {first.AttendanceDate:yyyy-MM-dd}، طلاب: {attendances.Count}، السبب: {offDayReason.Trim()}");
+                }
 
                 return Ok(new { savedCount = attendances.Count });
             }

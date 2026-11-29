@@ -48,3 +48,14 @@
 
     }
 }
+
+namespace Data_Access_Layer.DTOs
+{
+    public enum AttendanceSaveStatus
+    {
+        Saved,
+        OutOfScope,
+        /// <summary>التاريخ ليس من أيام الحلقة، ولم يُرسَل سبب للتسجيل الاستثنائي.</summary>
+        OffDayNeedsReason
+    }
+}

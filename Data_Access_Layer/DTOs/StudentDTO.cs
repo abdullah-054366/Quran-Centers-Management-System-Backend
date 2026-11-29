@@ -12,6 +12,11 @@ namespace Data_Access_Layer.DTOs
         public bool IsActive { get; set; }
         public DateOnly JoinedAt { get; set; }
 
+        /// <summary>حلقة الطالب الحالية وأيام انعقادها؛ تُستعمل لتهيئة أيام الخطّة.</summary>
+        public int? HalaqaId { get; set; }
+        public string? HalaqaName { get; set; }
+        public string? HalaqaDays { get; set; }
+
         public StudentDTO() { }
 
         public StudentDTO(int studentId, int userId, string firstName, string? lastName,

@@ -204,6 +204,39 @@ public sealed class HalaqaData
             && (teacher.IsActive || teacher.TeacherId == allowedInactiveTeacherId));
     }
 
+    /// <summary>
+    /// أيام صالحة ومرتّبة بلا تكرار، أو null إن لم يصحّ شيء.
+    /// الصيغة نفسها المستعملة في إعدادات المركز: "0,1,2,3,4".
+    /// </summary>
+    public static string? NormalizeDays(string? days)
+    {
+        if (string.IsNullOrWhiteSpace(days)) return null;
+
+        var parsed = days
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(part => int.TryParse(part, out var day) ? day : -1)
+            .Where(day => day >= 0 && day <= 6)
+            .Distinct()
+            .OrderBy(day => day)
+            .ToList();
+
+        return parsed.Count > 0 ? string.Join(",", parsed) : null;
+    }
+
+    private async Task<string> ResolveDaysAsync(string? requested, int centerId)
+    {
+        var normalized = NormalizeDays(requested);
+        if (normalized is not null) return normalized;
+
+        // بلا أيام في الطلب: افتراض المركز، فالحلقة الجديدة تبدأ بشيء معقول.
+        var centerDefault = await _context.CenterSettings
+            .Where(setting => setting.CenterId == centerId)
+            .Select(setting => setting.DefaultDays)
+            .FirstOrDefaultAsync();
+
+        return NormalizeDays(centerDefault) ?? "0,1,2,3,4";
+    }
+
     public async Task<HalaqaDTO> CreateAsync(HalaqaWriteDTO input)
     {
         var halaqa = new Halaqat
@@ -212,6 +245,7 @@ public sealed class HalaqaData
             TeacherId = input.TeacherId,
             HalaqaName = input.HalaqaName.Trim(),
             Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
+            Days = await ResolveDaysAsync(input.Days, input.CenterId!.Value),
             IsActive = input.IsActive
         };
 
@@ -233,6 +267,8 @@ public sealed class HalaqaData
         halaqa.TeacherId = input.TeacherId;
         halaqa.HalaqaName = input.HalaqaName.Trim();
         halaqa.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
+        // أيام غير صالحة لا تمحو الأيام القائمة
+        halaqa.Days = NormalizeDays(input.Days) ?? halaqa.Days;
         halaqa.IsActive = input.IsActive;
 
         await _context.SaveChangesAsync();
@@ -274,6 +310,7 @@ public sealed class HalaqaData
                    Description = halaqa.Description,
                    StudentCount = _context.HalaqaStudents.Count(student =>
                        student.HalaqaId == halaqa.HalaqaId && student.EndDate == null),
+                   Days = halaqa.Days,
                    IsActive = halaqa.IsActive,
                    CreatedAt = halaqa.CreatedAt
                };
