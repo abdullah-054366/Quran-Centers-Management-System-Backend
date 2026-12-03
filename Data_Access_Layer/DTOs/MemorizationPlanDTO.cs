@@ -14,6 +14,7 @@
         public DateOnly StartDate { get; set; }
         public DateOnly? EndDate { get; set; }
         public bool DeriveAmount { get; set; }
+        public bool IsDescending { get; set; }
         public int[] DaysOfWeek { get; set; } = Array.Empty<int>();
         public bool IsActive { get; set; }
         public int CompletedSessions { get; set; }
@@ -31,6 +32,7 @@
         public DateOnly StartDate { get; set; }
         public DateOnly? EndDate { get; set; }
         public bool DeriveAmount { get; set; }
+        public bool IsDescending { get; set; }
         public int[] DaysOfWeek { get; set; } = Array.Empty<int>();
     }
 

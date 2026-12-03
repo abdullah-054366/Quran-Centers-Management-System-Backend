@@ -73,6 +73,7 @@ namespace Data_Access_Layer
                 StartDate = input.StartDate,
                 EndDate = input.EndDate,
                 DeriveAmount = input.DeriveAmount,
+                IsDescending = input.IsDescending,
                 DaysOfWeek = input.DaysOfWeek.Distinct().OrderBy(day => day).ToArray(),
                 IsActive = true,
                 CreatedByUserId = userId
@@ -127,6 +128,7 @@ namespace Data_Access_Layer
             plan.StartDate = input.StartDate;
             plan.EndDate = input.EndDate;
             plan.DeriveAmount = input.DeriveAmount;
+            plan.IsDescending = input.IsDescending;
             plan.DaysOfWeek = input.DaysOfWeek.Distinct().OrderBy(day => day).ToArray();
             plan.UpdatedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
 
@@ -183,6 +185,7 @@ namespace Data_Access_Layer
                 StartDate = plan.StartDate,
                 EndDate = plan.EndDate,
                 DeriveAmount = plan.DeriveAmount,
+                IsDescending = plan.IsDescending,
                 DaysOfWeek = plan.DaysOfWeek,
                 IsActive = plan.IsActive,
                 // نوع الخطة 0 = حفظ، 1 = مراجعة؛ ونوع السجل 1 = حفظ، 2 = مراجعة.

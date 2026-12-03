@@ -220,6 +220,7 @@ public partial class HalaqaDbContext : DbContext
             entity.Property(e => e.DaysOfWeek)
                 .HasColumnType("integer[]")
                 .HasDefaultValueSql("ARRAY[0,2,4]::integer[]");
+            entity.Property(e => e.IsDescending).HasDefaultValue(false);
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("now()")
                 .HasColumnType("timestamp without time zone");

@@ -26,6 +26,12 @@ public partial class MemorizationPlan
     /// <summary>true = مقدار الجلسة مشتقّ من النطاق والمدّة، وPagesPerSession تقريب للعرض فقط.</summary>
     public bool DeriveAmount { get; set; }
 
+    /// <summary>
+    /// true = الطالب يحفظ من آخر النطاق صعوداً (عُرف جزء عمّ: الناس ثم الفلق…).
+    /// النطاق نفسه يبقى بترتيب المصحف؛ المتغيّر ترتيب المقادير اليومية وموضع «أين وصل».
+    /// </summary>
+    public bool IsDescending { get; set; }
+
     public int[] DaysOfWeek { get; set; } = Array.Empty<int>();
 
     public bool IsActive { get; set; }
