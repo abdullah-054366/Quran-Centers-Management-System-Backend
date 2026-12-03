@@ -148,6 +148,13 @@ namespace Data_Access_Layer
                             && halaqa.CenterId == membership.CenterId
                             && halaqa.IsActive
                             && halaqa.TeacherId == teacherId.Value)))
+                let membership = _context.HalaqaStudents
+                    .Where(m => m.StudentId == s.StudentId && m.EndDate == null)
+                    .OrderByDescending(m => m.HalaqaStudentId)
+                    .FirstOrDefault()
+                let halaqa = membership == null
+                    ? null
+                    : _context.Halaqats.FirstOrDefault(h => h.HalaqaId == membership.HalaqaId)
                 select new StudentDTO(
                     s.StudentId,
                     s.UserId,
@@ -158,6 +165,12 @@ namespace Data_Access_Layer
                     s.IsActive,
                     s.JoinedAt
                 )
+                {
+                    // أيام انعقاد الحلقة: يحتاجها حساب نسبة الحضور ومقدار الخطّة.
+                    HalaqaId = halaqa == null ? null : halaqa.HalaqaId,
+                    HalaqaName = halaqa == null ? null : halaqa.HalaqaName,
+                    HalaqaDays = halaqa == null ? null : halaqa.Days,
+                }
             ).FirstOrDefaultAsync();
         }
 
