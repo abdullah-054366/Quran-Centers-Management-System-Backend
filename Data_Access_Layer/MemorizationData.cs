@@ -90,7 +90,9 @@ namespace Data_Access_Layer
         private const int StudentLockNamespace = 7301;
 
         // حالات الحضور: 1 حاضر، 2 غائب، 3 متأخر، 4 مستأذن.
+        private const short PresentStatus = 1;
         private const short AbsentStatus = 2;
+        private const short LateStatus = 3;
         private const short ExcusedStatus = 4;
 
         // عدد الجلسات = جلسات SessionId المختلفة + كل سجل قديم بلا SessionId (يُحسب جلسة مستقلة).
@@ -151,9 +153,10 @@ namespace Data_Access_Layer
         }
 
         /// <summary>
-        /// يُرجع رسالة إن كان أحد الطلاب غائباً أو مستأذناً في تاريخ تسجيله، وإلا null.
+        /// بوّابة الحضور: لا حفظ ولا مراجعة إلا لطالب حضوره مسجَّل حاضراً أو متأخراً
+        /// في تاريخ التسجيل. يُرجع رسالة المنع، وإلا null.
         /// </summary>
-        private async Task<string?> FindAbsentConflictAsync(List<MemorizationRecordWriteDTO> records)
+        private async Task<string?> FindAttendanceConflictAsync(List<MemorizationRecordWriteDTO> records)
         {
             var pairs = records
                 .Select(record => new { record.StudentId, record.RecordDate })
@@ -165,22 +168,32 @@ namespace Data_Access_Layer
             var studentIds = pairs.Select(pair => pair.StudentId).Distinct().ToList();
             var dates = pairs.Select(pair => pair.RecordDate).Distinct().ToList();
 
-            var absences = await _context.Attendances.AsNoTracking()
-                .Where(record => studentIds.Contains(record.StudentId)
-                    && dates.Contains(record.AttendanceDate)
-                    && (record.Status == AbsentStatus || record.Status == ExcusedStatus))
+            // كل حضور مسجَّل لهذه الأزواج، لا الغياب وحده: غياب غير مسجَّل يمنع أيضاً.
+            var attendance = await _context.Attendances.AsNoTracking()
+                .Where(record => studentIds.Contains(record.StudentId) && dates.Contains(record.AttendanceDate))
                 .Select(record => new { record.StudentId, record.AttendanceDate, record.Status })
                 .ToListAsync();
 
-            if (absences.Count == 0) return null;
+            foreach (var pair in pairs)
+            {
+                var day = attendance
+                    .Where(record => record.StudentId == pair.StudentId && record.AttendanceDate == pair.RecordDate)
+                    .ToList();
 
-            var hit = absences.FirstOrDefault(absence =>
-                pairs.Any(pair => pair.StudentId == absence.StudentId && pair.RecordDate == absence.AttendanceDate));
+                if (day.Count == 0)
+                {
+                    return $"لم يُسجَّل حضور الطالب في {pair.RecordDate:yyyy-MM-dd}، فلا يمكن تسجيل حفظ أو مراجعة له. سجّل الحضور أولاً.";
+                }
 
-            if (hit is null) return null;
+                // حاضر أو متأخر يكفي؛ ما عدا ذلك منع.
+                if (day.Any(record => record.Status == PresentStatus || record.Status == LateStatus)) continue;
 
-            var state = hit.Status == ExcusedStatus ? "مستأذن" : "غائب";
-            return $"الطالب مسجَّل {state} في {hit.AttendanceDate:yyyy-MM-dd}، فلا يمكن تسجيل حفظ أو مراجعة له. صحّح الحضور أولاً إن كان حاضراً.";
+                var blocking = day[0].Status;
+                var state = blocking == ExcusedStatus ? "مستأذن" : blocking == AbsentStatus ? "غائب" : "غير حاضر";
+                return $"الطالب مسجَّل {state} في {pair.RecordDate:yyyy-MM-dd}، فلا يمكن تسجيل حفظ أو مراجعة له. صحّح الحضور أولاً إن كان حاضراً.";
+            }
+
+            return null;
         }
 
         public async Task<MemorizationSaveResult> SaveMemorizationRecords(
@@ -214,7 +227,7 @@ namespace Data_Access_Layer
             // طالب سُجِّل غائباً أو مستأذناً في ذلك اليوم لم يكن حاضراً ليُسمّع:
             // التسجيل له خطأ إدخال غالباً (اختيار اسم قريب من اسم آخر).
             // الغياب غير المسجَّل أصلاً لا يمنع، فلا نُلزم المعلّم بالحضور أولاً.
-            var blocked = await FindAbsentConflictAsync(records);
+            var blocked = await FindAttendanceConflictAsync(records);
             if (blocked is not null)
             {
                 return new MemorizationSaveResult
