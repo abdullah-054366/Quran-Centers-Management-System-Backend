@@ -62,5 +62,15 @@ namespace Business_Layer
         {
             return await _memorizationPlanData.UpdateStatusAsync(planId, isActive, centerId, teacherId, studentId);
         }
+
+        public async Task<MemorizationPlanDTO?> ExtendAsync(
+            int planId,
+            int months,
+            int? centerId,
+            int? teacherId,
+            int? studentId = null)
+        {
+            return await _memorizationPlanData.ExtendAsync(planId, months, centerId, teacherId, studentId);
+        }
     }
 }

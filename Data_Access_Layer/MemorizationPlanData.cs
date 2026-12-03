@@ -106,6 +106,33 @@ namespace Data_Access_Layer
             return await GetByIdAsync(planId, centerId, teacherId, studentId);
         }
 
+        /// <summary>
+        /// تمديد مدّة الخطة أشهراً من تاريخ نهايتها. التمديد يُعيد تفعيلها، لأنّ
+        /// تمديد خطة منهاة بلا تفعيل يتركها ميّتة بتاريخ جديد.
+        /// خطة مفتوحة النهاية (EndDate = null) لا تُمدَّد: لا نهاية لها أصلاً.
+        /// </summary>
+        public async Task<MemorizationPlanDTO?> ExtendAsync(
+            int planId,
+            int months,
+            int? centerId,
+            int? teacherId,
+            int? studentId = null)
+        {
+            var plan = await GetScopedPlans(centerId, teacherId, asNoTracking: false, studentId: studentId)
+                .FirstOrDefaultAsync(item => item.MemorizationPlanId == planId);
+
+            if (plan == null || plan.EndDate is null)
+                return null;
+
+            plan.EndDate = plan.EndDate.Value.AddMonths(months);
+            plan.IsActive = true;
+            // Npgsql 8 يرفض DateTime بـ Kind=Utc في عمود timestamp without time zone.
+            plan.UpdatedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
+            await _context.SaveChangesAsync();
+
+            return await GetByIdAsync(planId, centerId, teacherId, studentId);
+        }
+
         // تعديل خطة قائمة. الطالب والنوع لا يُعدَّلان: تغييرهما يجعلها خطة أخرى
         // وينقطع حسابها عن سجلات الطالب المحسوبة على النطاق القديم.
         public async Task<MemorizationPlanDTO?> UpdateAsync(

@@ -36,8 +36,17 @@
         public int[] DaysOfWeek { get; set; } = Array.Empty<int>();
     }
 
+    public class MemorizationPlanExtendDTO
+    {
+        /// <summary>عدد الأشهر المضافة إلى تاريخ النهاية، من 1 إلى 12.</summary>
+        public int Months { get; set; }
+    }
+
     public class MemorizationPlanStatusDTO
     {
         public bool IsActive { get; set; }
+
+        /// <summary>سبب الإنهاء، اختياري؛ يُحفظ في سجل التدقيق لا في الخطة.</summary>
+        public string? Reason { get; set; }
     }
 }

@@ -11,13 +11,16 @@ namespace QuranCenterManager_API.Controllers
     public class MemorizationPlanController : ControllerBase
     {
         private readonly MemorizationPlanBusinessLayer _memorizationPlanBusinessLayer;
+        private readonly AuditBusinessLayer _audit;
         private readonly ILogger<MemorizationPlanController> _logger;
 
         public MemorizationPlanController(
             MemorizationPlanBusinessLayer memorizationPlanBusinessLayer,
+            AuditBusinessLayer audit,
             ILogger<MemorizationPlanController> logger)
         {
             _memorizationPlanBusinessLayer = memorizationPlanBusinessLayer;
+            _audit = audit;
             _logger = logger;
         }
 
@@ -115,12 +118,67 @@ namespace QuranCenterManager_API.Controllers
                     teacherId,
                     studentId);
 
-                return plan == null ? NotFound() : Ok(plan);
+                if (plan == null)
+                    return NotFound();
+
+                // إنهاء الخطة قرارٌ يُحاسَب عليه: من أنهاها ولماذا يبقى في السجل.
+                var reason = input.Reason?.Trim();
+                await this.LogAuditAsync(
+                    _audit,
+                    input.IsActive ? "plan.resume" : "plan.end",
+                    "MemorizationPlan",
+                    plan.MemorizationPlanId,
+                    plan.StudentName,
+                    string.IsNullOrWhiteSpace(reason)
+                        ? $"الإنجاز عند الإنهاء: {plan.CompletedSessions} جلسة"
+                        : $"السبب: {reason}");
+
+                return Ok(plan);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to update memorization plan status");
                 return StatusCode(500, "تعذر تحديث الخطة بسبب خطأ في الخادم.");
+            }
+        }
+
+        [HttpPut("{id:int}/extend", Name = "ExtendMemorizationPlan")]
+        [Authorize(Roles = StaffRoles)]
+        public async Task<IActionResult> Extend(int id, [FromBody] MemorizationPlanExtendDTO? input)
+        {
+            if (id < 1 || input == null || input.Months < 1 || input.Months > 12)
+                return BadRequest("مدّة التمديد من شهر إلى اثني عشر شهراً.");
+
+            if (!TryGetPlanScope(out var centerId, out var teacherId, out _, out var studentId))
+                return Forbid();
+
+            try
+            {
+                var plan = await _memorizationPlanBusinessLayer.ExtendAsync(
+                    id,
+                    input.Months,
+                    centerId,
+                    teacherId,
+                    studentId);
+
+                // null هنا إمّا خطة غير موجودة وإمّا مفتوحة النهاية؛ الرسالة تميّز الثانية.
+                if (plan == null)
+                    return NotFound("الخطة غير موجودة، أو مفتوحة النهاية فلا مدّة لها تُمدَّد.");
+
+                await this.LogAuditAsync(
+                    _audit,
+                    "plan.extend",
+                    "MemorizationPlan",
+                    plan.MemorizationPlanId,
+                    plan.StudentName,
+                    $"مُدّدت {input.Months} شهراً، وتنتهي في {plan.EndDate:yyyy-MM-dd}");
+
+                return Ok(plan);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to extend memorization plan");
+                return StatusCode(500, "تعذر تمديد الخطة بسبب خطأ في الخادم.");
             }
         }
 
