@@ -115,7 +115,10 @@ namespace QuranCenterManager_API.Controllers
         [HttpGet("platform")]
         public async Task<ActionResult<PlatformSettingsDTO>> GetPlatformSettings()
         {
-            return Ok(await _business.GetPlatformSettings());
+            // من له مركز (مسؤول/معلّم/طالب) يأخذ تقويم مركزه إن اختاره مسؤول المركز؛
+            // مدير المنصّة بلا مركز فيرى تقويم المنصّة نفسه ويضبطه.
+            int? centerId = int.TryParse(User.FindFirstValue("centerId"), out var parsed) && parsed > 0 ? parsed : null;
+            return Ok(await _business.GetEffectiveCalendar(centerId));
         }
 
         [HttpPut("platform")]

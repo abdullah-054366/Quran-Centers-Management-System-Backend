@@ -100,6 +100,7 @@ public partial class HalaqaDbContext : DbContext
             entity.Property(e => e.DefaultDays).HasMaxLength(20);
             entity.Property(e => e.DefaultStartTime).HasMaxLength(5);
             entity.Property(e => e.DefaultEndTime).HasMaxLength(5);
+            entity.Property(e => e.Calendar).HasMaxLength(20);
             entity.Property(e => e.UpdatedAt).HasColumnType("timestamp without time zone");
             entity.HasOne<Center>().WithOne().HasForeignKey<CenterSetting>(e => e.CenterId).OnDelete(DeleteBehavior.Cascade);
         });

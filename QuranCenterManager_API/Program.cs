@@ -68,6 +68,8 @@ builder.Services.AddScoped<LeaderboardBusinessLayer>();
 
 builder.Services.AddScoped<ReportData>();
 builder.Services.AddScoped<ReportBusinessLayer>();
+builder.Services.AddScoped<MaintenanceData>();
+builder.Services.AddScoped<MaintenanceBusinessLayer>();
 
 
 

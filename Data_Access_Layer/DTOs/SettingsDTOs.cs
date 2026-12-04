@@ -41,6 +41,10 @@ public sealed class CenterSettingsDTO
     public bool ExcusedCountsAsAttended { get; set; }
     /// <summary>عرض لوحة أفضل خمسة طلاب.</summary>
     public bool LeaderboardEnabled { get; set; } = true;
+    /// <summary>اختيار المركز: "gregorian" أو "hijri"، وnull = يتبع المنصّة.</summary>
+    public string? Calendar { get; set; }
+    /// <summary>تقويم المنصّة، ليُعرض بجانب خيار «تقويم المنصّة».</summary>
+    public string PlatformCalendar { get; set; } = "gregorian";
 }
 
 public sealed class CenterSettingsUpdateDTO
@@ -55,6 +59,8 @@ public sealed class CenterSettingsUpdateDTO
     public bool ExcusedCountsAsAttended { get; set; }
     /// <summary>عرض لوحة أفضل خمسة طلاب.</summary>
     public bool LeaderboardEnabled { get; set; } = true;
+    /// <summary>null = بلا تغيير، "platform" = يتبع المنصّة، "gregorian" أو "hijri" = تقويم المركز.</summary>
+    public string? Calendar { get; set; }
 }
 
 public sealed class SystemStatusDTO

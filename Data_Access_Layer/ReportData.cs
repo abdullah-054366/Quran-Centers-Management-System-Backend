@@ -34,15 +34,45 @@ public class ReportData
     private static int Rate(int attended, int expected) =>
         expected > 0 ? (int)Math.Round(attended * 100.0 / expected) : 0;
 
+    /// <summary>"0,2,4" → أيام الأسبوع (الأحد 0 … السبت 6). الفارغ لا ينتج يوماً.</summary>
+    private static HashSet<int> ParseDays(string? value) =>
+        (value ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(part => int.TryParse(part, out var day) ? day : -1)
+            .Where(day => day >= 0 && day <= 6)
+            .ToHashSet();
+
+    /// <summary>
+    /// مرّات انعقاد الحلقة فعلاً في مدى: نعدّ التواريخ التي يوافق يومُ أسبوعها
+    /// أيامَ الحلقة. لا نقسم على أربعة أسابيع — الشهر قد يحوي خمس جُمَع وأربعة إثنينات.
+    /// </summary>
+    private static int CountSessionDays(DateOnly from, DateOnly to, HashSet<int> days)
+    {
+        if (days.Count == 0 || to < from) return 0;
+
+        var count = 0;
+        for (var day = from; day <= to; day = day.AddDays(1))
+        {
+            if (days.Contains((int)day.DayOfWeek)) count += 1;
+        }
+        return count;
+    }
+
+    /// <summary>اليوم بتوقيت الرياض: لا نحاسب أحداً على يوم لم يأتِ بعد.</summary>
+    private static DateOnly RiyadhToday() => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3));
+
     /// <summary>أعضاء الحلقة الحاليون مع أسمائهم.</summary>
-    private Task<List<(int StudentId, string Name)>> MembersAsync(int halaqaId) =>
+    private Task<List<(int StudentId, string Name, DateOnly StartDate)>> MembersAsync(int halaqaId) =>
         (from link in _context.HalaqaStudents.AsNoTracking()
          where link.HalaqaId == halaqaId && link.EndDate == null
          join student in _context.Students.AsNoTracking() on link.StudentId equals student.StudentId
          where student.IsActive
          join user in _context.Users.AsNoTracking() on student.UserId equals user.UserId
          orderby user.FirstName
-         select new ValueTuple<int, string>(student.StudentId, (user.FirstName + " " + (user.LastName ?? "")).Trim()))
+         select new ValueTuple<int, string, DateOnly>(
+             student.StudentId,
+             (user.FirstName + " " + (user.LastName ?? "")).Trim(),
+             link.StartDate))
         .ToListAsync();
 
     public async Task<HalaqaReportDTO?> GetHalaqaReportAsync(
@@ -51,7 +81,7 @@ public class ReportData
         var halaqa = await _context.Halaqats.AsNoTracking()
             .Where(item => item.HalaqaId == halaqaId && item.CenterId == centerId)
             .Where(item => !teacherId.HasValue || item.TeacherId == teacherId.Value)
-            .Select(item => new { item.HalaqaId, item.HalaqaName, item.TeacherId })
+            .Select(item => new { item.HalaqaId, item.HalaqaName, item.TeacherId, item.Days })
             .FirstOrDefaultAsync();
 
         if (halaqa is null) return null;
@@ -84,9 +114,14 @@ public class ReportData
             .Select(record => new { record.StudentId, record.AttendanceDate, record.Status })
             .ToListAsync();
 
-        // أيام انعقاد الحلقة فعلاً: اليوم الذي لم يُسجَّل فيه شيء لم ينعقد،
-        // فلا يُحسب غياباً على أحد.
-        var sessionDays = attendance.Select(record => record.AttendanceDate).Distinct().Count();
+        // المقام أيام انعقاد الحلقة لا أيام التسجيل. فمعلّم سجّل يومين في شهر
+        // كانت حلقته تنعقد فيه ثلاثة عشر يوماً، كان يُظهر طلابه بمئة في المئة.
+        // ونأخذ الأكبر من المجدول والمسجَّل: التسجيل الاستثنائي في يوم عطلة
+        // انعقادٌ حدث فعلاً وإن لم يكن مجدولاً.
+        var halaqaDays = ParseDays(halaqa.Days);
+        var lastDay = to < RiyadhToday() ? to : RiyadhToday();
+        var recordedDays = attendance.Select(record => record.AttendanceDate).Distinct().Count();
+        var sessionDays = Math.Max(CountSessionDays(from, lastDay, halaqaDays), recordedDays);
 
         var records = await _context.MemorizationRecords.AsNoTracking()
             .Where(record => studentIds.Contains(record.StudentId)
@@ -104,6 +139,11 @@ public class ReportData
             var present = mine.Count(record => record.Status == Present);
             var late = mine.Count(record => record.Status == Late);
 
+            var memberFrom = member.StartDate > from ? member.StartDate : from;
+            var expectedForMember = Math.Max(
+                CountSessionDays(memberFrom, lastDay, halaqaDays),
+                mine.Select(record => record.AttendanceDate).Distinct().Count());
+
             var row = new ReportStudentRowDTO
             {
                 StudentId = member.StudentId,
@@ -112,8 +152,9 @@ public class ReportData
                 Late = late,
                 Absent = mine.Count(record => record.Status == Absent),
                 Excused = mine.Count(record => record.Status == Excused),
-                SessionDays = sessionDays,
-                AttendanceRate = Rate(present + late, sessionDays),
+                // الطالب لا يُحاسب على ما سبق انضمامه للحلقة.
+                SessionDays = expectedForMember,
+                AttendanceRate = Rate(present + late, expectedForMember),
                 MemorizationPages = Pages(LinesOf(myRecords, TypeMemorization)),
                 ReviewPages = Pages(LinesOf(myRecords, TypeReview)),
                 // الجلسة صفوف تتشارك SessionId؛ وصف بلا معرّف جلسة قديم فيُعدّ جلسة.
@@ -129,7 +170,9 @@ public class ReportData
         {
             Students = report.Rows.Count,
             SessionDays = sessionDays,
-            AttendanceRate = Rate(report.Rows.Sum(row => row.Present + row.Late), sessionDays * report.Rows.Count),
+            AttendanceRate = Rate(
+                report.Rows.Sum(row => row.Present + row.Late),
+                report.Rows.Sum(row => row.SessionDays)),
             MemorizationPages = Math.Round(report.Rows.Sum(row => row.MemorizationPages), 1),
             ReviewPages = Math.Round(report.Rows.Sum(row => row.ReviewPages), 1),
             Sessions = report.Rows.Sum(row => row.Sessions)
@@ -181,7 +224,7 @@ public class ReportData
             });
 
             attendedTotal += detail.Rows.Sum(row => row.Present + row.Late);
-            expectedTotal += detail.Totals.SessionDays * detail.Totals.Students;
+            expectedTotal += detail.Rows.Sum(row => row.SessionDays);
         }
 
         report.Totals = new ReportTotalsDTO

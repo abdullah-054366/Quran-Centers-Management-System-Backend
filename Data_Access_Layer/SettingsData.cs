@@ -100,7 +100,9 @@ namespace Data_Access_Layer
                 DefaultEndTime = s.DefaultEndTime,
                 LateAfterMinutes = s.LateAfterMinutes,
                 ExcusedCountsAsAttended = s.ExcusedCountsAsAttended,
-                LeaderboardEnabled = s.LeaderboardEnabled
+                LeaderboardEnabled = s.LeaderboardEnabled,
+                Calendar = Calendars.Contains(s.Calendar) ? s.Calendar : null,
+                PlatformCalendar = (await GetPlatformSettings()).Calendar
             };
         }
 
@@ -127,6 +129,9 @@ namespace Data_Access_Layer
             s.LateAfterMinutes = input.LateAfterMinutes;
             s.ExcusedCountsAsAttended = input.ExcusedCountsAsAttended;
             s.LeaderboardEnabled = input.LeaderboardEnabled;
+            // غياب الحقل (عميل قديم) لا يمسح اختيار المركز.
+            if (input.Calendar is not null)
+                s.Calendar = Calendars.Contains(input.Calendar) ? input.Calendar : null;
             s.UpdatedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
 
             await _context.SaveChangesAsync();
@@ -157,6 +162,20 @@ namespace Data_Access_Layer
             {
                 Calendar = Calendars.Contains(calendar) ? calendar! : "gregorian"
             };
+        }
+
+        public async Task<PlatformSettingsDTO> GetEffectiveCalendar(int? centerId)
+        {
+            if (centerId is > 0)
+            {
+                var centerCalendar = await _context.CenterSettings.AsNoTracking()
+                    .Where(setting => setting.CenterId == centerId.Value)
+                    .Select(setting => setting.Calendar)
+                    .FirstOrDefaultAsync();
+                if (Calendars.Contains(centerCalendar))
+                    return new PlatformSettingsDTO { Calendar = centerCalendar! };
+            }
+            return await GetPlatformSettings();
         }
 
         public async Task<PlatformSettingsDTO> UpdatePlatformSettings(PlatformSettingsDTO input)

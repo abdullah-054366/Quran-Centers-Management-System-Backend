@@ -54,6 +54,7 @@ namespace Business_Layer
             if (!string.IsNullOrWhiteSpace(i.Phone) && !Regex.IsMatch(i.Phone.Trim(), @"^[0-9+\- ]{7,20}$")) return "رقم هاتف المركز غير صحيح.";
             if (i.Address is not null && i.Address.Trim().Length > 250) return "العنوان طويل جداً.";
             if (i.LateAfterMinutes is < 0 or > 120) return "حد التأخر بين 0 و120 دقيقة.";
+            if (i.Calendar is not null && i.Calendar is not ("platform" or "gregorian" or "hijri")) return "التقويم غير صحيح.";
 
             if (i.DefaultDays is not null)
             {
@@ -83,6 +84,9 @@ namespace Business_Layer
         public Task<SystemStatusDTO> GetSystemHealth() => _data.GetSystemHealth();
 
         public Task<PlatformSettingsDTO> GetPlatformSettings() => _data.GetPlatformSettings();
+
+        /// <summary>التقويم الفعلي لمستخدم: تقويم مركزه إن اختاره، وإلا تقويم المنصّة.</summary>
+        public Task<PlatformSettingsDTO> GetEffectiveCalendar(int? centerId) => _data.GetEffectiveCalendar(centerId);
 
         public Task<PlatformSettingsDTO> UpdatePlatformSettings(PlatformSettingsDTO input)
             => _data.UpdatePlatformSettings(input);

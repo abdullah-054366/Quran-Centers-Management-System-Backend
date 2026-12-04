@@ -16,5 +16,7 @@ public partial class CenterSetting
     public bool ExcusedCountsAsAttended { get; set; }
     /// <summary>عرض لوحة أفضل خمسة طلاب في شاشات المركز.</summary>
     public bool LeaderboardEnabled { get; set; } = true;
+    /// <summary>تقويم المركز: "gregorian" أو "hijri"، وnull = يتبع تقويم المنصّة.</summary>
+    public string? Calendar { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
